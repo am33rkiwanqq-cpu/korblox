@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <title>Ameer Multi-Platform Roblox Clone</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #111; font-family: 'Segoe UI', sans-serif; color: white; }
+        
+        /* واجهات المستخدم */
+        .ui-panel { position: absolute; padding: 15px; border-radius: 12px; background: rgba(0,0,0,0.85); border: 1px solid #444; z-index: 100; }
+        
+        /* رصيد الروبكس والمالك */
+        #topUI { top: 10px; right: 10px; border-color: gold; }
+        #ownerBadge { top: 10px; left: 10px; color: gold; font-weight: bold; border: none; }
+
+        /* القائمة الجانبية (الأدوات) */
+        #sidebar { left: 10px; top: 70px; width: 180px; }
+        
+        /* محرر الشخصية (Avatar) */
+        #avatarMenu { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 250px; display: none; text-align: center; }
+
+        /* شاشة الدخول */
+        #loginScreen { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; }
+
+        /* أزرار */
+        button { width: 100%; padding: 10px; margin: 5px 0; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; color: white; }
+        .btn-blue { background: #007bff; }
+        .btn-green { background: #28a745; }
+        .btn-gold { background: #d4af37; color: black; }
+        .btn-red { background: #dc3545; }
+
+        input { padding: 8px; width: 80%; border-radius: 5px; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+    <!-- شاشة الدخول -->
+    <div id="loginScreen">
+        <h1 style="color: gold;">AMEER PLATFORM</h1>
+        <input type="text" id="userInput" placeholder="اكتب اسمك (Ameer للمالك)">
+        <button class="btn-blue" onclick="startEngine()" style="width: 200px;">دخول اللعبة</button>
+    </div>
+
+    <!-- واجهة المستخدم العلوية -->
+    <div id="topUI" class="ui-panel">
+        <div style="color: gold;">R$: <span id="robuxVal">0</span></div>
+        <div id="userDisplayName" style="font-size: 12px;"></div>
+    </div>
+    <div id="ownerBadge" class="ui-panel" style="display:none;">👑 OWNER ADMIN</div>
+
+    <!-- القائمة الجانبية -->
+    <div id="sidebar" class="ui-panel">
+        <h4 style="margin:0 0 10px 0;">الأدوات</h4>
+        <button class="btn-blue" onclick="setMode('move')">حركة 🏃</button>
+        <button class="btn-green" onclick="setMode('build')">بناء 🏗</button>
+        <button class="btn-gold" onclick="toggleAvatarMenu()">الـ Avatar 👕</button>
+    </div>
+
+    <!-- محرر الشخصية -->
+    <div id="avatarMenu" class="ui-panel">
+        <h3>Avatar Editor</h3>
+        <button onclick="changeShirt('#0055ff')">قميص أزرق</button>
+        <button onclick="changeShirt('#ff0000')">قميص أحمر</button>
+        <button onclick="changeShirt('#000000')">قميص Admin</button>
+        <button onclick="toggleHat()" style="background:#555;">تبديل القبعة 🎩</button>
+        <button class="btn-red" onclick="toggleAvatarMenu()">إغلاق</button>
+    </div>
+
+    <!-- مكتبة المحرك -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        let scene, camera, renderer, baconPlayer, torso, hat;
+        let mode = 'move', robux = parseInt(localStorage.getItem('robux')) || 0;
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+
+        function startEngine() {
+            let name = document.getElementById('userInput').value.trim();
+            if (!name) return;
+
+            document.getElementById('userDisplayName').innerText = name;
+            document.getElementById('loginScreen').style.display = 'none';
+
+            if (name.toLowerCase() === 'ameer') {
+                document.getElementById('ownerBadge').style.display = 'block';
+                checkDailyReward(true);
+            } else {
+                checkDailyReward(false);
+            }
+
+            init3D();
+        }
+
+        function init3D() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87ceeb);
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 5, 10);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            // الأرضية
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshPhongMaterial({color: 0x444444}));
+            floor.rotation.x = -Math.PI/2;
+            scene.add(floor);
+
+            // إضاءة
+            const sun = new THREE.DirectionalLight(0xffffff, 1);
+            sun.position.set(5, 10, 5);
+            scene.add(sun, new THREE.AmbientLight(0x404040));
+
+            createBacon();
+            setupControls();
+            animate();
+        }
+
+        function createBacon() {
+            baconPlayer = new THREE.Group();
+            torso = new THREE.Mesh(new THREE.BoxGeometry(1, 1.2, 0.5), new THREE.MeshPhongMaterial({color: 0x0055ff}));
+            torso.position.y = 1.1;
+            
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), new THREE.MeshPhongMaterial({color: 0xffdbac}));
+            head.position.y = 2;
+
+            hat = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.7), new THREE.MeshPhongMaterial({color: 0x111111}));
+            hat.position.y = 2.35; hat.visible = false;
+
+            const legs = new THREE.Group();
+            const legMat = new THREE.MeshPhongMaterial({color: 0x333333});
+            const l = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4), legMat); l.position.set(-0.25, 0.5, 0);
+            const r = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4), legMat); r.position.set(0.25, 0.5, 0);
+            legs.add(l, r);
+
+            baconPlayer.add(torso, head, hat, legs);
+            scene.add(baconPlayer);
+        }
+
+        function setupControls() {
+            window.addEventListener('keydown', (e) => handleKey(e.key, true));
+            window.addEventListener('keyup', (e) => handleKey(e.key, false));
+            window.addEventListener('mousedown', (e) => {
+                if(mode === 'build') buildPart(e);
+            });
+        }
+
+        function handleKey(key, isDown) {
+            if(key === "ArrowUp" || key === "w") moveForward = isDown;
+            if(key === "ArrowDown" || key === "s") moveBackward = isDown;
+            if(key === "ArrowLeft" || key === "a") moveLeft = isDown;
+            if(key === "ArrowRight" || key === "d") moveRight = isDown;
+        }
+
+        function buildPart(event) {
+            const mouse = new THREE.Vector2((event.clientX/window.innerWidth)*2-1, -(event.clientY/window.innerHeight)*2+1);
+            const ray = new THREE.Raycaster();
+            ray.setFromCamera(mouse, camera);
+            const hits = ray.intersectObjects(scene.children);
+            if(hits.length > 0) {
+                const box = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshPhongMaterial({color: Math.random() * 0xffffff}));
+                box.position.copy(hits[0].point).add(hits[0].face.normal).floor().addScalar(0.5);
+                scene.add(box);
+            }
+        }
+
+        function checkDailyReward(isOwner) {
+            let last = localStorage.getItem('lastClaim');
+            let now = new Date().toDateString();
+            if(last !== now) {
+                let gain = isOwner ? 1000 : 50;
+                robux += gain;
+                localStorage.setItem('robux', robux);
+                localStorage.setItem('lastClaim', now);
+                alert(`مبروك! استلمت راتبك اليومي: ${gain} روبكس`);
+            }
+            document.getElementById('robuxVal').innerText = robux;
+        }
+
+        function setMode(m) { mode = m; }
+        function toggleAvatarMenu() { let m = document.getElementById('avatarMenu'); m.style.display = m.style.display === 'block' ? 'none' : 'block'; }
+        function changeShirt(c) { torso.material.color.set(c); }
+        function toggleHat() { hat.visible = !hat.visible; }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(mode === 'move') {
+                if(moveForward) baconPlayer.position.z -= 0.1;
+                if(moveBackward) baconPlayer.position.z += 0.1;
+                if(moveLeft) baconPlayer.position.x -= 0.1;
+                if(moveRight) baconPlayer.position.x += 0.1;
+                camera.position.set(baconPlayer.position.x, baconPlayer.position.y + 5, baconPlayer.position.z + 10);
+                camera.lookAt(baconPlayer.position);
+            }
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+  </html>
+  
